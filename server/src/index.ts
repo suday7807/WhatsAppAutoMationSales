@@ -4,11 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { Server } from 'socket.io';
+import { authEnabled, authRouter, isAuthed, requireAuth } from './auth.js';
 import { DATA_DIR, HOST, PORT, UPLOAD_DIR } from './config.js';
 import './db/db.js';
 import { handleAck, handleIncoming } from './engine/replies.js';
 import { sender } from './engine/sender.js';
 import { bus } from './events.js';
+import { watchWhatsApp } from './notify.js';
 import { campaignsRouter } from './routes/campaigns.js';
 import { contactsRouter, listsRouter } from './routes/contacts.js';
 import { demoKitsRouter } from './routes/demoKits.js';
@@ -17,7 +19,12 @@ import { waRouter } from './routes/wa.js';
 import { wa } from './wa/client.js';
 
 const app = express();
+app.set('trust proxy', 'loopback, uniquelocal'); // behind Caddy on the server: real client IP + https
 app.use(express.json({ limit: '10mb' }));
+
+// Optional password login (APP_PASSWORD). The dashboard files stay public so the login page loads.
+app.use('/api/auth', authRouter);
+app.use(['/api', '/uploads'], requireAuth);
 
 app.use('/api/wa', waRouter);
 app.use('/api/contacts', contactsRouter);
@@ -48,9 +55,11 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 const server = http.createServer(app);
 const io = new Server(server);
+io.use((socket, next) => (isAuthed(socket.request.headers.cookie) ? next() : next(new Error('unauthorized'))));
 
 io.on('connection', (socket) => socket.emit('wa:status', wa.getStatus()));
 wa.on('status', (s) => io.emit('wa:status', s));
+watchWhatsApp(wa); // phone alerts (ntfy) when WhatsApp goes down
 wa.on('ack', (id: string, ack: number) => handleAck(id, ack));
 wa.on('incoming', (msg) => void handleIncoming(msg).catch((e) => console.error('[incoming]', e)));
 bus.on('campaign', (p) => io.emit('campaign', p));
@@ -68,7 +77,10 @@ server.on('error', (err: NodeJS.ErrnoException) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  WA Outreach running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
-  console.log(`  Data folder: ${DATA_DIR}\n`);
+  console.log(`  Data folder: ${DATA_DIR}`);
+  console.log(`  Password login: ${authEnabled() ? 'ON' : 'off (set APP_PASSWORD to turn it on)'}\n`);
+  if (!authEnabled() && HOST !== '127.0.0.1' && HOST !== 'localhost')
+    console.warn('  WARNING: the panel is reachable from the network without a password. Set APP_PASSWORD.\n');
   sender.start();
   // Re-open the saved WhatsApp session automatically after a restart.
   if (wa.hasSavedSession()) void wa.connect();

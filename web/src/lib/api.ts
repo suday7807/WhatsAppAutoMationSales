@@ -19,6 +19,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   } catch {
     data = text;
   }
+  if (res.status === 401 && data?.login) window.dispatchEvent(new Event('auth:required')); // show the login page
   if (!res.ok) throw new ApiError(data?.error ?? `Request failed (${res.status})`, res.status, data);
   return data as T;
 }
@@ -97,4 +98,6 @@ export interface WaStatus {
   qr: string | null;
   me: { phone: string; name: string } | null;
   error: string | null;
+  pairingCode?: string | null;
+  stateSince?: number;
 }

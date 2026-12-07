@@ -128,7 +128,35 @@ export function Contacts() {
           </div>
 
           {rows.length ? (
-            <div className="-mx-5 overflow-x-auto">
+            <>
+            {/* Phones: one card per contact, tap the box to select */}
+            <div className="-my-2 divide-y divide-zinc-100 md:hidden">
+              {rows.map((c) => (
+                <label key={c.id} className="flex items-start gap-3 py-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4"
+                    checked={selected.has(c.id)}
+                    onChange={() => {
+                      const s = new Set(selected);
+                      s.has(c.id) ? s.delete(c.id) : s.add(c.id);
+                      setSelected(s);
+                    }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">{c.business || c.name || c.phone}</div>
+                        <div className="text-xs tabular-nums text-zinc-500">{c.phone}{c.name && c.business ? ` · ${c.name}` : ''}</div>
+                      </div>
+                      {c.opted_out ? <Badge tone="red">Opted out</Badge> : c.last_messaged_at ? <Badge tone="green">Messaged</Badge> : <Badge>New</Badge>}
+                    </div>
+                    {(c.category || c.city) && <div className="mt-0.5 text-xs text-zinc-500">{[c.category, c.city].filter(Boolean).join(' · ')}</div>}
+                  </div>
+                </label>
+              ))}
+            </div>
+            <div className="-mx-5 hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] text-sm">
                 <thead className="text-left text-xs text-zinc-500">
                   <tr className="border-b border-zinc-100">
@@ -177,6 +205,7 @@ export function Contacts() {
                 </tbody>
               </table>
             </div>
+            </>
           ) : (
             <Empty>{contacts.loading ? 'Loading…' : 'No contacts yet. Click Import to add your Google Maps leads.'}</Empty>
           )}

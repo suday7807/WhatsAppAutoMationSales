@@ -11,11 +11,15 @@ process.env.DATA_DIR = tmp;
 const sent: { chatId: string; kind: 'text' | 'image'; body: string }[] = [];
 let ready = true;
 let counter = 0;
+let sendError: string | null = null; // when set, sendText throws this
+const recovered: string[] = [];
 vi.mock('../src/wa/client.js', () => ({
   wa: {
     isReady: () => ready,
+    recover: async (reason: string) => void recovered.push(reason),
     resolveChatId: async (phone: string) => (phone.endsWith('0000') ? null : phone.replace(/\D/g, '') + '@c.us'),
     sendText: async (chatId: string, text: string) => {
+      if (sendError) throw new Error(sendError);
       sent.push({ chatId, kind: 'text', body: text });
       return `msg-${++counter}`;
     },
@@ -25,6 +29,12 @@ vi.mock('../src/wa/client.js', () => ({
     },
     getStatus: () => ({ state: ready ? 'ready' : 'disconnected' }),
   },
+}));
+
+// Fake phone alerts: record them instead of calling ntfy.
+const alerts: { event: string; title: string }[] = [];
+vi.mock('../src/notify.js', () => ({
+  notify: (event: string, a: { title: string }) => void alerts.push({ event, title: a.title }),
 }));
 
 type Db = typeof import('../src/db/db.js');
@@ -71,6 +81,9 @@ function clearGap(id: number) {
 beforeEach(() => {
   sent.length = 0;
   ready = true;
+  sendError = null;
+  recovered.length = 0;
+  alerts.length = 0;
   db.run("UPDATE campaigns SET status = 'completed'"); // isolate each test
   db.setSetting('global_next_send_at', 0);
 });
@@ -202,5 +215,43 @@ describe('sender engine', () => {
     await S.sender.runOnce();
     expect(rec(again).status).toBe('skipped_duplicate');
     expect(sent).toHaveLength(0);
+  });
+
+  it('a broken browser page ("detached Frame") restarts WhatsApp instead of failing the number', async () => {
+    const c = makeCampaign();
+    const r = addRecipient(c, '+919876500081', 'A', 0);
+    sendError = "Attempted to use detached Frame '843BBA032EF257CE8B9897223B6E660D'.";
+    await S.sender.runOnce();
+    expect(rec(r)).toMatchObject({ status: 'sending', parts_done: 0, error: null });
+    expect(recovered).toHaveLength(1);
+    expect(camp(c).status).toBe('running');
+
+    // After the restart the same person is sent normally, with the same text.
+    sendError = null;
+    await S.sender.runOnce();
+    expect(rec(r)).toMatchObject({ status: 'sent', parts_done: 4 });
+  });
+
+  it('pauses the campaign after 3 failed numbers in a row', async () => {
+    const c = makeCampaign();
+    const ids = [0, 1, 2, 3].map((i) => addRecipient(c, `+91987650009${i}`, 'A', i));
+    sendError = 'some WhatsApp error';
+    for (let i = 0; i < 3; i++) {
+      clearGap(c);
+      await S.sender.runOnce();
+    }
+    expect(ids.slice(0, 3).map((id) => rec(id).status)).toEqual(['failed', 'failed', 'failed']);
+    expect(camp(c).status).toBe('paused');
+    expect(rec(ids[3]).status).toBe('pending'); // the rest of the list is untouched
+    expect(alerts).toEqual([{ event: 'paused', title: 'Campaign paused: T' }]);
+  });
+
+  it('sends a "campaign done" alert once when the last person is sent', async () => {
+    const c = makeCampaign();
+    addRecipient(c, '+919876500101', 'A', 0);
+    await S.sender.runOnce();
+    expect(camp(c).status).toBe('completed');
+    await S.sender.runOnce(); // nothing left: no second alert
+    expect(alerts.filter((a) => a.event === 'completed')).toEqual([{ event: 'completed', title: 'Campaign done: T' }]);
   });
 });

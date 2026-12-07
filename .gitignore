@@ -3,3 +3,6 @@ dist/
 .env
 *.log
 .wwebjs_cache/
+# deployment pack + private data copy made by deploy/pack.ps1
+wa-outreach.tar.gz
+data-backup/

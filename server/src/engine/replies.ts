@@ -1,6 +1,7 @@
 import type { Message } from 'whatsapp-web.js';
 import { get, run, tx } from '../db/db.js';
 import { notifyCampaign, notifyStats } from '../events.js';
+import { notify } from '../notify.js';
 import { wa } from '../wa/client.js';
 import { isOptOutText } from './optout.js';
 
@@ -47,12 +48,28 @@ export async function handleIncoming(msg: Message) {
   const body = msg.body || (msg.hasMedia ? `[${msg.type}]` : '');
   const optout = isOptOutText(msg.body);
   const now = Date.now();
-  run(
+  const inserted = run(
     'INSERT OR IGNORE INTO replies (phone, recipient_id, campaign_id, body, wa_id, is_optout, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     phone, recipient.id, recipient.campaign_id, body, msg.id._serialized, optout, now,
   );
   if (!recipient.replied_at) run('UPDATE recipients SET replied_at = ? WHERE id = ?', now, recipient.id);
   if (optout) addOptOut(phone, 'stop', body.slice(0, 200));
+
+  if (inserted.changes > 0) {
+    const who = get<{ business: string | null; name: string | null }>('SELECT business, name FROM recipients WHERE id = ?', recipient.id);
+    const label = who?.business || who?.name || phone;
+    notify(
+      'reply',
+      {
+        title: optout ? `Opted out: ${label}` : `Reply from ${label}`,
+        message: `${phone}: ${body.slice(0, 200) || '(empty message)'}`,
+        priority: optout ? 2 : 4,
+        tags: [optout ? 'no_entry' : 'speech_balloon'],
+        click: `https://wa.me/${phone.replace(/\D/g, '')}`, // tap the alert to open the chat on the phone
+      },
+      `reply:${phone}`,
+    );
+  }
 
   notifyCampaign(recipient.campaign_id);
   notifyStats();

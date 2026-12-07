@@ -494,7 +494,8 @@ export function CampaignForm() {
             </div>
           </Card>
 
-          <div className="flex flex-wrap gap-2 pb-8">
+          {/* Phones: buttons stay visible just above the bottom tab bar */}
+          <div className="sticky bottom-16 z-20 -mx-4 flex flex-wrap gap-2 border-t border-zinc-200 bg-zinc-50/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:px-0 md:pt-0 md:pb-8">
             {editId ? (
               <Button variant="primary" onClick={() => submit(false)} disabled={busy}>Save changes</Button>
             ) : (
@@ -510,11 +511,11 @@ export function CampaignForm() {
         {/* Live preview, shaped like a WhatsApp chat */}
         <div className="xl:sticky xl:top-6 xl:self-start">
           <Card title="Preview" subtitle="How one person will see it (sample contact: Priya Sharma, Sharma Dental Clinic).">
-            <div className="space-y-2 rounded-lg bg-[#efeae2] p-3">
+            <div className="space-y-2 rounded-lg bg-[var(--wa-chat-bg)] p-3">
               {preview?.intros[0] && <Bubble text={preview.intros[0].sample} />}
               {preview?.links[0] && <Bubble text={preview.links[0]} />}
               {preview?.images.map((img) => (
-                <div key={img} className="ml-auto w-40 rounded-lg bg-[#d9fdd3] p-1 shadow-sm">
+                <div key={img} className="ml-auto w-40 rounded-lg bg-[var(--wa-bubble)] text-[var(--wa-bubble-text)] p-1 shadow-sm">
                   <img src={`/uploads/${img}`} alt="" className="aspect-[3/4] w-full rounded object-cover object-top" />
                 </div>
               ))}
@@ -547,5 +548,5 @@ export function CampaignForm() {
 }
 
 function Bubble({ text }: { text: string }) {
-  return <div className="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-[#d9fdd3] px-3 py-2 text-sm shadow-sm">{text}</div>;
+  return <div className="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-[var(--wa-bubble)] text-[var(--wa-bubble-text)] px-3 py-2 text-sm shadow-sm">{text}</div>;
 }

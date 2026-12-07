@@ -31,7 +31,31 @@ export function OptOuts() {
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <Card>
           {data?.length ? (
-            <div className="-mx-5 overflow-x-auto">
+            <>
+            <div className="-my-2 divide-y divide-zinc-100 md:hidden">
+              {data.map((o) => (
+                <div key={o.phone} className="flex items-start gap-3 py-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium tabular-nums">{o.phone}</div>
+                    <div className="text-xs text-zinc-500">{[o.name || o.business, fmtDateTime(o.created_at)].filter(Boolean).join(' · ')}</div>
+                    <div className="mt-1"><Badge tone={o.reason === 'stop' ? 'red' : 'gray'}>{o.reason === 'stop' ? 'Replied' : 'Added by you'}</Badge></div>
+                    {o.note && <div className="mt-1 line-clamp-2 text-xs text-zinc-500">“{o.note}”</div>}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      if (!confirm(`Allow messaging ${o.phone} again?`)) return;
+                      await api(`/optouts/${encodeURIComponent(o.phone)}`, { method: 'DELETE' });
+                      void reload();
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+            </div>
+            <div className="-mx-5 hidden overflow-x-auto md:block">
               <table className="w-full min-w-[560px] text-sm">
                 <thead className="text-left text-xs text-zinc-500">
                   <tr className="border-b border-zinc-100">
@@ -66,6 +90,7 @@ export function OptOuts() {
                 </tbody>
               </table>
             </div>
+            </>
           ) : (
             <Empty>No opt-outs yet.</Empty>
           )}

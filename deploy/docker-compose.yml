@@ -1,0 +1,32 @@
+# Runs WA Outreach + Caddy (free automatic HTTPS). Started by setup-oracle.sh.
+# Settings come from deploy/.env (DOMAIN, APP_PASSWORD), written by the setup script.
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD in deploy/.env}
+    volumes:
+      - wa-data:/data # database, uploaded screenshots, WhatsApp login
+    shm_size: 512mb # Chrome needs shared memory
+    # No public port: only Caddy can reach the app.
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+volumes:
+  wa-data:
+  caddy-data:
+  caddy-config:

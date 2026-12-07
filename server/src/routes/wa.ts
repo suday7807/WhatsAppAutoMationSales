@@ -13,9 +13,33 @@ waRouter.post('/connect', (_req, res) => {
   res.json({ ok: true });
 });
 
+/** Retry: start WhatsApp again from scratch (keeps the saved login). */
+waRouter.post('/restart', (_req, res) => {
+  void wa.restart();
+  res.json({ ok: true });
+});
+
+/** Stop trying to connect (keeps the saved login; unlike logout). */
+waRouter.post('/cancel', async (_req, res) => {
+  await wa.cancel();
+  res.json({ ok: true });
+});
+
 waRouter.post('/logout', async (_req, res) => {
   await wa.logout();
   res.json({ ok: true });
+});
+
+/** "Link with phone number" instead of scanning the QR (needed when the panel is open on that same phone). */
+waRouter.post('/pair', async (req, res) => {
+  const phone = normalizePhone(req.body?.phone);
+  if (!phone) return void res.status(400).json({ error: 'Invalid phone number' });
+  try {
+    const code = await wa.requestPairingCode(phone.replace(/\D/g, ''));
+    res.json({ ok: true, code });
+  } catch (e) {
+    res.status(409).json({ error: (e as Error).message });
+  }
 });
 
 /** Sends one test message, e.g. to your own number, to check the connection. */

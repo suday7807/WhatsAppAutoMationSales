@@ -171,7 +171,7 @@ export function Overview() {
             <div className="h-64">
               <ResponsiveContainer>
                 <LineChart data={data.daily} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                  <CartesianGrid stroke="#e1e0d9" vertical={false} />
+                  <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                   <XAxis dataKey="date" {...AXIS} tickFormatter={(d: string) => d.slice(5)} minTickGap={24} />
                   <YAxis {...AXIS} axisLine={false} allowDecimals={false} />
                   <Tooltip content={<ChartTooltip />} cursor={{ stroke: '#c3c2b7' }} />
@@ -192,11 +192,11 @@ export function Overview() {
           <div className="h-56">
             <ResponsiveContainer>
               <BarChart data={data.hours.map((h) => ({ ...h, ratePct: Math.round(h.rate * 1000) / 10 }))} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid stroke="#e1e0d9" vertical={false} />
+                <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                 <XAxis dataKey="hour" {...AXIS} tickFormatter={hourLabel} />
                 <YAxis {...AXIS} axisLine={false} unit="%" />
                 <Tooltip
-                  cursor={{ fill: '#f4f4f5' }}
+                  cursor={{ fill: 'var(--chart-cursor)' }}
                   content={({ active, payload }: any) =>
                     active && payload?.length ? (
                       <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs shadow-sm">
@@ -219,7 +219,24 @@ export function Overview() {
 
       <Card className="mt-4" title="Campaigns compared" subtitle="All-time results for your latest campaigns.">
         {data?.campaigns.length ? (
-          <div className="-mx-5 overflow-x-auto">
+          <>
+          <div className="-my-2 divide-y divide-zinc-100 md:hidden">
+            {data.campaigns.map((c) => (
+              <Link key={c.id} to={`/campaigns/${c.id}`} className="block py-3 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-medium">{c.name}</span>
+                  <Badge tone={CAMPAIGN_STATUS[c.status].tone}>{CAMPAIGN_STATUS[c.status].label}</Badge>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-zinc-500">
+                  <span>Sent <b className="text-zinc-800">{c.counts?.sent ?? 0}/{c.counts?.total ?? 0}</b></span>
+                  <span>Read <b className="text-zinc-800">{c.counts?.read ?? 0}</b></span>
+                  <span>Replied <b className="text-green-700">{c.counts?.replied ?? 0}</b></span>
+                  <span>Failed <b className="text-red-600">{(c.counts?.failed ?? 0) + (c.counts?.not_on_wa ?? 0)}</b></span>
+                </div>
+              </Link>
+            ))}
+          </div>
+          <div className="-mx-5 hidden overflow-x-auto md:block">
             <table className="w-full min-w-[640px] text-sm">
               <thead className="text-left text-xs text-zinc-500">
                 <tr className="border-b border-zinc-100">
@@ -245,6 +262,7 @@ export function Overview() {
               </tbody>
             </table>
           </div>
+          </>
         ) : (
           <Empty>No campaigns yet.</Empty>
         )}
@@ -266,7 +284,94 @@ export function Overview() {
         </div>
         <p className="mt-2 text-xs text-zinc-500">Leave dates empty to export everything.</p>
       </Card>
+
+      <NotifyCard />
     </>
+  );
+}
+
+type NotifyEvent = 'paused' | 'wa_down' | 'completed' | 'reply';
+interface NotifyCfg {
+  topic: string;
+  server: string;
+  events: Record<NotifyEvent, boolean>;
+  suggested_topic: string | null;
+}
+const EVENT_LABELS: { key: NotifyEvent; label: string }[] = [
+  { key: 'paused', label: 'Campaign paused because of errors' },
+  { key: 'wa_down', label: 'WhatsApp disconnected or logged out' },
+  { key: 'completed', label: 'Campaign completed' },
+  { key: 'reply', label: 'New reply from a lead (tap to open the chat)' },
+];
+
+function NotifyCard() {
+  const { data } = useApi<NotifyCfg>('/stats/notify', []);
+  const [topic, setTopic] = useState<string | null>(null);
+  const [events, setEvents] = useState<Record<NotifyEvent, boolean> | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'green' | 'red'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [savedTopic, setSavedTopic] = useState<string | null>(null);
+  if (!data) return null;
+
+  const t = topic ?? (data.topic || data.suggested_topic || '');
+  const ev = events ?? data.events;
+  const saved = !!(savedTopic ?? data.topic);
+
+  async function run(kind: 'save' | 'test') {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (kind === 'save') {
+        await api('/stats/notify', { method: 'PUT', body: { topic: t, events: ev } });
+        setSavedTopic(t);
+        setMsg({ tone: 'green', text: t ? 'Saved. Alerts are on.' : 'Saved. Alerts are off.' });
+      } else {
+        await api('/stats/notify/test', { method: 'POST', body: { topic: t } });
+        setMsg({ tone: 'green', text: 'Test alert sent. Check your phone.' });
+      }
+    } catch (e) {
+      setMsg({ tone: 'red', text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card
+      className="mt-4"
+      title="Mobile alerts (ntfy)"
+      subtitle="Get a notification on your phone when a campaign stops, WhatsApp disconnects, a campaign finishes or a lead replies."
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <Badge tone={saved ? 'green' : 'gray'} dot>{saved ? 'On' : 'Off'}</Badge>
+      </div>
+      <ol className="mb-4 list-decimal space-y-1 pl-5 text-sm text-zinc-600">
+        <li>Install the free <b>ntfy</b> app on your phone (Play Store / App Store).</li>
+        <li>In the app tap <b>+</b>, and subscribe to this topic: <code className="rounded bg-zinc-100 px-1">{t || '…'}</code></li>
+        <li>Click <b>Save</b>, then <b>Send test</b>. Your phone should buzz.</li>
+      </ol>
+      <label className="mb-3 block text-sm">
+        <span className="mb-1 block text-zinc-600">Topic (keep it secret, like a password)</span>
+        <input className={`${inputCls} max-w-sm font-mono`} value={t} onChange={(e) => setTopic(e.target.value.trim())} placeholder="wa-outreach-…" />
+      </label>
+      <div className="mb-4 space-y-1.5">
+        {EVENT_LABELS.map((e) => (
+          <label key={e.key} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={ev[e.key]} onChange={(x) => setEvents({ ...ev, [e.key]: x.target.checked })} />
+            {e.label}
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" disabled={busy} onClick={() => run('save')}>Save</Button>
+        <Button disabled={busy || !t} onClick={() => run('test')}>Send test</Button>
+        {msg && <span className={`text-sm ${msg.tone === 'green' ? 'text-green-700' : 'text-red-600'}`}>{msg.text}</span>}
+      </div>
+      <p className="mt-3 text-xs text-zinc-500">
+        Alerts go through ntfy.sh. Anyone who knows the topic name can read them, so do not share it. Alerts cannot be sent while
+        the laptop is asleep, off, offline or the app is closed. To turn alerts off, clear the topic and Save.
+      </p>
+    </Card>
   );
 }
 

@@ -1,7 +1,9 @@
 import { TZ } from '../config.js';
 import { all, get, getSetting, run, setSetting } from '../db/db.js';
 import { notifyCampaign, notifyStats } from '../events.js';
+import { notify } from '../notify.js';
 import { wa } from '../wa/client.js';
+import { countRecipients } from './counts.js';
 import {
   type CampaignRow,
   type RecipientRow,
@@ -16,6 +18,16 @@ import { isWithinWindow, nextWindowOpen, startOfDay } from './window.js';
 const TICK_MS = 3000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const randInt = (min: number, max: number) => Math.floor(min + Math.random() * (max - min + 1));
+
+/** Pause a campaign after this many failed numbers in a row. */
+export const MAX_FAILS_IN_A_ROW = 3;
+
+/** Errors that mean the Chrome page running WhatsApp Web broke, not that the number is bad. */
+export function isBrowserError(msg: string) {
+  return /detached frame|target closed|session closed|protocol error|execution context was destroyed|page has been closed|browser has disconnected|cannot find context|frame was detached/i.test(
+    msg,
+  );
+}
 
 export const DEFAULT_GLOBAL_CAP = 40;
 export const globalDailyCap = () => Number(getSetting('global_daily_cap', String(DEFAULT_GLOBAL_CAP)));
@@ -83,8 +95,20 @@ function finishIfDone(c: CampaignRow) {
     c.id,
   );
   if ((left?.n ?? 0) === 0) {
-    run("UPDATE campaigns SET status = 'completed', completed_at = ? WHERE id = ? AND status = 'running'", Date.now(), c.id);
+    const done = run("UPDATE campaigns SET status = 'completed', completed_at = ? WHERE id = ? AND status = 'running'", Date.now(), c.id);
     notifyCampaign(c.id);
+    if (done.changes > 0) {
+      const k = countRecipients('WHERE r.campaign_id = ?', c.id);
+      notify(
+        'completed',
+        {
+          title: `Campaign done: ${c.name}`,
+          message: `${k.sent} sent, ${k.failed} failed, ${k.not_on_wa} not on WhatsApp, ${k.skipped} skipped. ${k.replied} replied so far.`,
+          tags: ['tada'],
+        },
+        `completed:${c.id}`,
+      );
+    }
     return true;
   }
   return false;
@@ -237,8 +261,37 @@ class Sender {
     } catch (e) {
       if (!wa.isReady()) return; // connection dropped mid-send; the recipient stays 'sending' and resumes
       const msg = (e as Error).message ?? String(e);
+      if (isBrowserError(msg)) {
+        // The WhatsApp page inside Chrome broke (e.g. "detached Frame"), not this number. Keep the
+        // recipient as 'sending' so it resumes, and restart the browser with the saved session.
+        console.error(`[sender] browser problem while sending to ${r.phone}: ${msg} (restarting WhatsApp)`);
+        void wa.recover(msg);
+        return;
+      }
       console.error(`[sender] ${r.phone} failed:`, msg);
       setRecipient(r.id, { status: 'failed', error: msg.slice(0, 500) });
+      // Safety net: several failures in a row usually mean something is wrong on our side, so stop
+      // burning through the list. Pause; the user can check and Resume.
+      const recent = all<{ status: string }>(
+        "SELECT status FROM recipients WHERE campaign_id = ? AND status NOT IN ('pending','sending') ORDER BY COALESCE(started_at, 0) DESC, id DESC LIMIT ?",
+        c.id,
+        MAX_FAILS_IN_A_ROW,
+      );
+      if (recent.length === MAX_FAILS_IN_A_ROW && recent.every((x) => x.status === 'failed')) {
+        if (run("UPDATE campaigns SET status = 'paused' WHERE id = ? AND status = 'running'", c.id).changes > 0) {
+          console.error(`[sender] campaign ${c.id} paused after ${MAX_FAILS_IN_A_ROW} failures in a row`);
+          notify(
+            'paused',
+            {
+              title: `Campaign paused: ${c.name}`,
+              message: `${MAX_FAILS_IN_A_ROW} numbers failed in a row, so the campaign was paused.\nLast error: ${msg.slice(0, 200)}\nCheck the laptop, then press Resume.`,
+              priority: 5,
+              tags: ['rotating_light'],
+            },
+            `paused:${c.id}`,
+          );
+        }
+      }
       scheduleNext(c, true);
     } finally {
       notifyCampaign(c.id);

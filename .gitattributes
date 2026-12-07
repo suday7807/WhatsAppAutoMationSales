@@ -1,0 +1,5 @@
+# Shell scripts and server files must keep Unix line endings to run on Linux.
+*.sh text eol=lf
+Dockerfile text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/*.yml text eol=lf

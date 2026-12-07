@@ -11,9 +11,100 @@ body,
 }
 body {
   @apply bg-zinc-50 text-zinc-900 antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 input,
 select,
 textarea {
   @apply outline-none;
+}
+
+/* Phones: 16px text in fields stops iPhone from zooming in on focus; taller tap targets. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  button,
+  select,
+  input:not([type='checkbox']):not([type='radio']) {
+    min-height: 40px;
+  }
+}
+
+/* Notched phones / home-screen app: keep content clear of the system bars. */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* ---------- Light / dark theme ----------
+   The whole UI uses Tailwind's zinc/white/green/red/amber/blue colours. Dark mode re-points those
+   colour variables, so every page switches without per-component dark: classes.
+   The <html> element gets class "dark" from the theme toggle (see lib/theme.ts). */
+:root {
+  --chart-grid: #e1e0d9;
+  --chart-cursor: rgba(120, 120, 120, 0.12);
+  --wa-chat-bg: #efeae2;
+  --wa-bubble: #d9fdd3;
+  --wa-bubble-text: #111b21;
+}
+.recharts-cartesian-grid line {
+  stroke: var(--chart-grid);
+}
+.recharts-tooltip-cursor {
+  fill: var(--chart-cursor);
+}
+
+html.dark {
+  color-scheme: dark;
+  --color-white: #18181b; /* cards, inputs */
+  --color-zinc-50: #0e0e10; /* page background */
+  --color-zinc-100: #26262b;
+  --color-zinc-200: #33333a; /* borders */
+  --color-zinc-300: #46464e;
+  --color-zinc-400: #74747d;
+  --color-zinc-500: #a1a1aa;
+  --color-zinc-600: #b9b9c1;
+  --color-zinc-700: #d4d4d8;
+  --color-zinc-800: #e4e4e7;
+  --color-zinc-900: #f4f4f5; /* main text; primary buttons become light */
+  --color-zinc-950: #fafafa;
+
+  --color-green-50: #0f2a1a;
+  --color-green-100: #13351f;
+  --color-green-200: #1d4d2c;
+  --color-green-700: #4ade80;
+  --color-green-800: #86efac;
+  --color-green-900: #bbf7d0;
+
+  --color-red-50: #2d1215;
+  --color-red-100: #3b1519;
+  --color-red-200: #5c1f24;
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+
+  --color-amber-50: #2b2008;
+  --color-amber-100: #3a2a0a;
+  --color-amber-200: #5a4210;
+  --color-amber-800: #fcd34d;
+  --color-amber-900: #fde68a;
+
+  --color-blue-50: #0f1e3a;
+  --color-blue-200: #1e3a6e;
+  --color-blue-700: #93c5fd;
+  --color-blue-800: #bfdbfe;
+
+  --chart-grid: #2c2c33;
+  --chart-cursor: rgba(255, 255, 255, 0.06);
+  --wa-chat-bg: #0b141a;
+  --wa-bubble: #005c4b;
+  --wa-bubble-text: #e9edef;
+}
+/* The logo tile and bottom-bar badge keep white text on green in both themes. */
+html.dark .bg-green-600 {
+  color: #fff;
 }

@@ -1,0 +1,5 @@
+# HTTPS certificate is fetched automatically from Let's Encrypt for $DOMAIN (e.g. 1-2-3-4.sslip.io).
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:4000
+}

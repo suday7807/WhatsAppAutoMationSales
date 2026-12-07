@@ -8,6 +8,7 @@ import { normalizePhone, parsePasted } from '../engine/phone.js';
 import { addOptOut } from '../engine/replies.js';
 import { globalDailyCap, sentToday } from '../engine/sender.js';
 import { startOfDay, tzOffsetSeconds, zonedParts } from '../engine/window.js';
+import { TOPIC_RE, getNotifyConfig, saveNotifyConfig, sendTest, suggestTopic } from '../notify.js';
 import { wa } from '../wa/client.js';
 
 const DAY = 24 * 3600 * 1000;
@@ -102,6 +103,31 @@ statsRouter.put('/settings', (req, res) => {
   setSetting('global_daily_cap', cap);
   notifyStats();
   res.json({ ok: true });
+});
+
+// Phone alerts (ntfy).
+statsRouter.get('/notify', (_req, res) => {
+  const cfg = getNotifyConfig();
+  res.json({ ...cfg, suggested_topic: cfg.topic ? null : suggestTopic() });
+});
+
+statsRouter.put('/notify', (req, res) => {
+  const topic = String(req.body?.topic ?? '').trim();
+  if (topic && !TOPIC_RE.test(topic))
+    return void res.status(400).json({ error: 'Topic: 6–64 characters, only letters, numbers, - and _ (no spaces).' });
+  saveNotifyConfig({ topic, events: req.body?.events ?? {} });
+  res.json({ ok: true });
+});
+
+statsRouter.post('/notify/test', async (req, res) => {
+  const topic = String(req.body?.topic ?? '').trim();
+  if (topic && !TOPIC_RE.test(topic)) return void res.status(400).json({ error: 'Invalid topic.' });
+  try {
+    await sendTest(topic || undefined);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(502).json({ error: `Could not send the test alert: ${(e as Error).message}` });
+  }
 });
 
 export const repliesRouter = Router();

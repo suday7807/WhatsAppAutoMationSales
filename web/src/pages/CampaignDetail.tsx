@@ -142,10 +142,37 @@ export function CampaignDetail() {
               </button>
             ))}
           </div>
-          <input className={`${inputCls} ml-auto max-w-56 !py-1.5`} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className={`${inputCls} w-full md:ml-auto md:max-w-56 md:!py-1.5`} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {recips.data?.rows.length ? (
-          <div className="-mx-5 overflow-x-auto">
+          <>
+          {/* Phones: one card per number */}
+          <div className="-my-2 divide-y divide-zinc-100 md:hidden">
+            {recips.data.rows.map((r) => {
+              const s = RECIPIENT_STATUS[r.status] ?? { label: r.status, tone: 'gray' as const };
+              return (
+                <div key={r.id} className="py-3 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{r.business ?? r.name ?? r.phone}</div>
+                      <div className="text-xs tabular-nums text-zinc-500">{r.phone}</div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Ticks ack={r.max_ack} />
+                      <Badge tone={s.tone}>{s.label}</Badge>
+                    </div>
+                  </div>
+                  {r.intro_text && <div className="mt-1 line-clamp-2 text-xs text-zinc-600">{r.intro_text}</div>}
+                  {r.error && <div className="mt-1 text-xs text-red-600">{r.error}</div>}
+                  <div className="mt-1 flex gap-3 text-xs text-zinc-500">
+                    {r.sent_at && <span>{fmtDateTime(r.sent_at)}</span>}
+                    {r.replied_at && <Link to="/replies" className="font-medium text-green-700 underline">Replied</Link>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="-mx-5 hidden overflow-x-auto md:block">
             <table className="w-full min-w-[820px] text-sm">
               <thead className="text-left text-xs text-zinc-500">
                 <tr className="border-b border-zinc-100">
@@ -178,6 +205,7 @@ export function CampaignDetail() {
               </tbody>
             </table>
           </div>
+          </>
         ) : (
           <Empty>No recipients match.</Empty>
         )}

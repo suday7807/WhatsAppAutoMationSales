@@ -28,7 +28,7 @@ Double-click **`start.bat`**, or run:
 npm start
 ```
 
-Then open **http://localhost:4000**.
+Then open **http://localhost:4000** (or **http://localhost:4001** if you started it with `start.bat`, which uses port 4001).
 
 - **WhatsApp** page → Connect → scan the QR code with the outreach phone (*Linked devices → Link a device*). You only scan once. After that the session is saved and reconnects on its own when the tool starts.
 - Keep the terminal window open while campaigns run. Closing it stops sending. Starting again resumes from where it stopped and never sends the same part twice.
@@ -69,6 +69,12 @@ Optional environment variables:
 | `DATA_DIR` | `~/.wa-sales-data` | data folder |
 | `WA_SESSION_DIR` | `<DATA_DIR>/wa-session` | WhatsApp login folder. **Keep the path short** (under ~90 characters). Long paths make WhatsApp Web show "database error, relink your device". |
 | `CHROME_PATH` | puppeteer's Chrome | use an installed Chrome/Edge instead |
+| `APP_PASSWORD` | (none) | turns on password login. Required when the panel is reachable from the internet |
+| `HOST` | `127.0.0.1` | network address to listen on (`0.0.0.0` inside Docker) |
+
+## Run 24×7 on a server (free) and use it from your phone
+
+See **[deploy/ORACLE-SETUP.md](deploy/ORACLE-SETUP.md)**. It sets the app up on an Oracle Cloud Always Free VM with Docker, free HTTPS (`https://<ip>.sslip.io`) and password login. You can then open the panel on your phone, add it to the home screen, and link WhatsApp with a phone-number code instead of a QR scan. Nothing extra is installed on the laptop.
 
 ## Development
 
